@@ -65,7 +65,7 @@ export default {
 
 /** Cloud — Google, password recovery, and the pitch for signing up with us. */
 export const Cloud: StoryObj = {
-	render: () => <EmailPasswordLogin isCloud canRegister />,
+	render: () => <EmailPasswordLogin isCloud googleEnabled canRegister />,
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await expect(canvas.queryByText("Last Used")).not.toBeInTheDocument();
@@ -77,7 +77,7 @@ export const Cloud: StoryObj = {
 export const CloudLastUsedGoogle: StoryObj = {
 	render: () => {
 		setMockLastLoginMethod("google");
-		return <EmailPasswordLogin isCloud canRegister />;
+		return <EmailPasswordLogin isCloud googleEnabled canRegister />;
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
@@ -90,7 +90,7 @@ export const CloudLastUsedGoogle: StoryObj = {
 export const CloudLastUsedEmail: StoryObj = {
 	render: () => {
 		setMockLastLoginMethod("email");
-		return <EmailPasswordLogin isCloud canRegister />;
+		return <EmailPasswordLogin isCloud googleEnabled canRegister />;
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
@@ -103,7 +103,7 @@ export const CloudLastUsedEmail: StoryObj = {
 export const CloudUnknownLoginMethod: StoryObj = {
 	render: () => {
 		setMockLastLoginMethod("unknown");
-		return <EmailPasswordLogin isCloud canRegister />;
+		return <EmailPasswordLogin isCloud googleEnabled canRegister />;
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
@@ -124,6 +124,19 @@ export const SelfHosted: StoryObj = {
 		const canvas = within(canvasElement);
 		await expect(canvas.queryByText("Last Used")).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /Google/ })).not.toBeInTheDocument();
+	},
+};
+
+/**
+ * Self-hosted with GOOGLE_CLIENT_ID/SECRET set: the provider button appears
+ * without the cloud pitch, because nothing here is billable.
+ */
+export const SelfHostedWithGoogle: StoryObj = {
+	render: () => <EmailPasswordLogin googleEnabled canRegister />,
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Sign In" })).toBeVisible();
 	},
 };
 

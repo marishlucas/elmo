@@ -107,6 +107,7 @@ function LoginPage() {
 			returnTo={returnTo}
 			attribution={attributionParams(search)}
 			isCloud={mode === "cloud"}
+			googleEnabled={context.clientConfig?.googleEnabled ?? false}
 			canRegister={canRegister}
 		/>
 	);
@@ -213,12 +214,15 @@ export function EmailPasswordLogin({
 	attribution,
 	isCloud,
 	canRegister,
+	googleEnabled,
 }: {
 	destination?: string;
 	returnTo?: string;
 	attribution?: AttributionParams;
 	isCloud?: boolean;
 	canRegister?: boolean;
+	/** A Google OAuth client is configured, so offer the provider button. */
+	googleEnabled?: boolean;
 }) {
 	const navigate = useNavigate();
 	const [email, setEmail] = useState("");
@@ -274,7 +278,7 @@ export function EmailPasswordLogin({
 			pitch={<SalesPanel variant={isCloud ? "cloud" : "self-hosted"} source={source} />}
 			footer={<SalesFooterLinks source={source} />}
 		>
-			{isCloud && (
+			{googleEnabled && (
 				<div className="space-y-4 w-full pb-4">
 					<Button
 						type="button"

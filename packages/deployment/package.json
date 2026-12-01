@@ -16,6 +16,7 @@
 		"./optimize-button": "./src/optimize-button.tsx",
 		"./billing": "./src/billing/index.ts",
 		"./auth-hooks/cloud": "./src/auth-hooks/cloud.ts",
+		"./auth-hooks/google": "./src/auth-hooks/google.ts",
 		"./auth-hooks/whitelabel": "./src/auth-hooks/whitelabel.ts"
 	},
 	"dependencies": {

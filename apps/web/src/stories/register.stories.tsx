@@ -19,7 +19,10 @@ export default {
 } satisfies Meta;
 
 /** Cloud self-serve signup: Google, the price line, and the full pitch. */
-export const Cloud = () => <RegisterForm isCloud hasUsers />;
+export const Cloud = () => <RegisterForm isCloud googleEnabled hasUsers />;
+
+/** Self-hosted with a Google client configured: provider button, no price line. */
+export const SelfHostedWithGoogle = () => <RegisterForm googleEnabled />;
 
 /** Self-hosted bootstrap signup — the first and only account on a fresh instance. */
 export const SelfHosted = () => <RegisterForm />;

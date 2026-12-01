@@ -8,27 +8,55 @@
  * All server functions, middleware, and route handlers import from here.
  */
 import { getCloudAuthOptions } from "@workspace/deployment/auth-hooks/cloud";
+import { getGoogleProvider } from "@workspace/deployment/auth-hooks/google";
 import { getWhitelabelAuthOptions } from "@workspace/deployment/auth-hooks/whitelabel";
 import { type CreateAuthOptions, createAuth } from "@workspace/lib/auth/server";
-import { countUsers, provisionLocalOrg } from "@workspace/lib/db/provisioning";
+import { countUsers, hasPendingInvitation, provisionLocalOrg } from "@workspace/lib/db/provisioning";
+
+/** Provider calls that prove the address themselves; see `isVerifiedProviderCallback`. */
+const VERIFIED_PROVIDER_CALLBACKS = new Set(["/callback/google", "/callback/github", "/callback/microsoft"]);
 
 /**
- * Local mode hooks: enforce "exactly one user, with an admin org created
- * atomically on signup". The `before` hook rejects any signup once a user
- * exists; the `after` hook creates the organization and membership.
+ * better-auth runs the create hook for OAuth registrations too, and by then the
+ * provider has already verified the address. Matching on the endpoint path keeps
+ * the exemption to social sign-in: a direct POST to /sign-up/email has a
+ * different `ctx.path` and is still refused after bootstrap.
+ */
+function isVerifiedProviderCallback(ctx: { path?: string } | null): boolean {
+	const path = ctx?.path;
+	if (!path) return false;
+	return [...VERIFIED_PROVIDER_CALLBACKS].some((suffix) => path.endsWith(suffix));
+}
+
+/**
+ * Local mode allows ONE bootstrap signup through the sign-up endpoint, then an
+ * admin adds teammates instead. The owner account is created here; everyone
+ * after them arrives through an invite or a social provider, never through open
+ * registration.
  *
- * Also applies to direct POST /api/auth/sign-up/email calls — the hooks
- * fire regardless of whether signup is triggered from our UI or a curl.
+ * `before` only guards user CREATION, so an OAuth sign-in that resolves to an
+ * existing user never reaches it. When a teammate is created (invite, or a first
+ * Google sign-in on a bootstrapped instance), `provisionLocalOrg` puts them in
+ * the same `default` organization.
  */
 function getLocalAuthOptions(): CreateAuthOptions {
+	const google = getGoogleProvider();
+
 	return {
+		...(google && { socialProviders: { google } }),
 		databaseHooks: {
 			user: {
 				create: {
-					before: async () => {
-						if ((await countUsers()) > 0) {
-							throw new Error("This instance is already bootstrapped. Sign in with the existing account instead.");
-						}
+					before: async (user, ctx) => {
+						// An instance with no owner yet is bootstrapping: the first account is the owner.
+						if ((await countUsers()) === 0) return;
+
+						// Past bootstrap, only an invitation or a provider that verified the
+						// address itself may create an account. Open email sign-up stays off.
+						if (await hasPendingInvitation(user.email)) return;
+						if (isVerifiedProviderCallback(ctx)) return;
+
+						throw new Error("This instance is already bootstrapped. Ask an admin for an invitation.");
 					},
 					after: async (user) => {
 						await provisionLocalOrg({ userId: user.id });

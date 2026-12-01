@@ -6,6 +6,7 @@ import { CRISP_WEBSITE_ID } from "@workspace/config/constants";
 import { getDeploymentModeFromEnv, getEnvValidationState } from "@workspace/config/env";
 import type { ClientConfig } from "@workspace/config/types";
 import { getDeployment } from "@workspace/deployment";
+import { getGoogleProvider } from "@workspace/deployment/auth-hooks/google";
 import { getDefaultDelayHours } from "@workspace/lib/constants";
 import { countUsers } from "@workspace/lib/db/provisioning";
 import { storedCredentialsLoaded, withStoredCredentials } from "@workspace/lib/secrets";
@@ -61,6 +62,9 @@ export const getClientConfig = createServerFn({ method: "GET" }).handler(async (
 		defaultDelayHours: getDefaultDelayHours(),
 		canRegister,
 		hasUsers,
+		// Cloud owns Google in getCloudAuthOptions(); every other mode gets it only
+		// when the credential pair is present (see getGoogleProvider).
+		googleEnabled: deployment.mode === "cloud" || getGoogleProvider() !== undefined,
 		turnstileSiteKey: deployment.mode === "cloud" ? process.env.VITE_TURNSTILE_SITE_KEY || undefined : undefined,
 	};
 });

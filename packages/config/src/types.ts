@@ -63,6 +63,12 @@ export interface ClientConfig {
 	/** Cloud, and local until the first user is bootstrapped. */
 	canRegister: boolean;
 	hasUsers: boolean;
+	/**
+	 * A Google OAuth client is configured for this deployment, so the sign-in
+	 * page may offer "Continue with Google". Cloud always has one; local mode
+	 * gets one only when GOOGLE_CLIENT_ID/SECRET are set.
+	 */
+	googleEnabled?: boolean;
 	turnstileSiteKey?: string;
 }
 

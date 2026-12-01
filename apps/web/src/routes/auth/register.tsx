@@ -57,6 +57,7 @@ function RegisterPage() {
 			attribution={attributionParams(search)}
 			isCloud={context.clientConfig?.mode === "cloud"}
 			hasUsers={context.clientConfig?.hasUsers ?? false}
+			googleEnabled={context.clientConfig?.googleEnabled ?? false}
 		/>
 	);
 }
@@ -66,12 +67,15 @@ export function RegisterForm({
 	attribution,
 	isCloud,
 	hasUsers,
+	googleEnabled,
 }: {
 	returnTo?: string;
 	attribution?: AttributionParams;
 	isCloud?: boolean;
 	/** A local instance before its bootstrap signup has nowhere to send an existing account. */
 	hasUsers?: boolean;
+	/** A Google OAuth client is configured, so offer the provider button. */
+	googleEnabled?: boolean;
 }) {
 	const navigate = useNavigate();
 	const [name, setName] = useState("");
@@ -133,7 +137,7 @@ export function RegisterForm({
 			pitch={<SalesPanel variant={isCloud ? "cloud" : "self-hosted"} source={source} />}
 			footer={<SalesFooterLinks source={source} />}
 		>
-			{isCloud && (
+			{googleEnabled && (
 				<div className="space-y-4 w-full pb-4">
 					<Button
 						type="button"
