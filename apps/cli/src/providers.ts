@@ -13,8 +13,16 @@ const OXYLABS_AFFILIATE = "https://oxylabs.go2cloud.org/aff_c?offer_id=7&aff_id=
 const SEARCHAPI_AFFILIATE = "https://www.searchapi.io/?via=elmo";
 const OLOSTEP_AFFILIATE = "https://olostep.com/?ref=elmo";
 const DATAFORSEO_AFFILIATE = "https://try.dataforseo.com/elmo";
+const LOCALFALCON_AFFILIATE = "https://localfalcon.com/?ref=elmo";
 
-export type RecommendedScraper = "cloro" | "brightdata" | "oxylabs" | "searchapi" | "olostep" | "dataforseo";
+export type RecommendedScraper =
+	| "cloro"
+	| "brightdata"
+	| "oxylabs"
+	| "searchapi"
+	| "olostep"
+	| "dataforseo"
+	| "localfalcon";
 export type DirectApiProvider = "openrouter" | "anthropic" | "openai" | "mistral";
 
 const BRIGHTDATA_MODELS = ["chatgpt", "google-ai-mode", "google-ai-overview", "gemini"] as const;
@@ -26,6 +34,9 @@ const OLOSTEP_MODELS = ["chatgpt", "google-ai-mode", "google-ai-overview", "gemi
 const OXYLABS_MODELS = ["chatgpt", "google-ai-mode", "google-ai-overview"] as const;
 
 const CLORO_MODELS = ["chatgpt", "google-ai-mode", "google-ai-overview", "gemini", "bing-ai-mode"] as const;
+
+// Local Falcon reaches the AI surfaces through its own map scans; it has no Perplexity or Bing.
+const LOCALFALCON_MODELS = ["chatgpt", "gemini", "google-ai-mode", "google-ai-overview", "grok"] as const;
 
 export const DEFAULT_SCRAPER_MODELS = ["chatgpt", "google-ai-mode"] as const;
 
@@ -210,6 +221,23 @@ export const PROVIDER_PROMPTS: ProviderSpec[] = [
 			})),
 			initialValues: [formatScrapeTarget({ model: "google-ai-mode", provider: "dataforseo", webSearch: true })],
 			required: false,
+		},
+	},
+	{
+		id: "localfalcon",
+		kind: "scraper",
+		label: "Local Falcon",
+		// Priced per grid point, so the hint quotes the smallest grid worth running.
+		costHint: "answers from a map grid — ~$1.20/mo per prompt at 5x5",
+		confirmDefault: false,
+		signup: { message: "Sign up and copy your API key", url: LOCALFALCON_AFFILIATE },
+		credentials: [
+			{ envKey: "LOCAL_FALCON_API_KEY", message: "Local Falcon API key", secret: true, validate: required },
+		],
+		// The scan is told which business to locate by the worker, so the user only picks surfaces.
+		picker: {
+			...scraperPicker("Local Falcon", "localfalcon", LOCALFALCON_MODELS),
+			message: "LLM Providers to track on Local Falcon's map grid",
 		},
 	},
 ];

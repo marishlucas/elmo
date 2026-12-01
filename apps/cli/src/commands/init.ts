@@ -483,7 +483,8 @@ export async function runInit(options: InitOptions, version: string): Promise<vo
 				env.SEARCHAPI_API_KEY ||
 				env.OLOSTEP_API_KEY ||
 				env.OXYLABS_USERNAME ||
-				env.CLORO_API_KEY,
+				env.CLORO_API_KEY ||
+				env.LOCAL_FALCON_API_KEY,
 		),
 		has_direct_api: hasDirectApiConfigured(env),
 	});

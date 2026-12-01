@@ -20,7 +20,7 @@ import {
 	slowestIntervalHours,
 	type TargetPlan,
 } from "@workspace/lib/run-policy";
-import { estimateRunCostUsd } from "@workspace/lib/usage";
+import { estimateRunTotalCostUsd } from "@workspace/lib/usage";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Job } from "pg-boss";
 import { getBoss } from "../boss";
@@ -130,27 +130,31 @@ async function getLastRunsByTargetKey(promptId: string, maxIntervalHours: number
 }
 
 /**
- * Runaway protection: how many provider attempts the org has recorded in the
+ * Runaway protection: how many provider units the org has recorded in the
  * last 24h, compared against its plan-derived ceiling before spending more.
  *
- * Counts usage_events rather than prompt_runs because a retry storm writes no prompt_runs
- * rows but burns spend — counting attempts is the stronger meaning for a
- * safety ceiling. usage_events also has the org_id denormalized and an
- * index on (organization_id, created_at), so this scan is cheap.
+ * Sums `units` rather than counting rows: a retry storm writes no prompt_runs rows but
+ * burns spend, and a grid scan is one row worth a whole grid. For every provider that
+ * bills once per call the two are identical, so the plan-derived ceiling keeps its meaning.
+ * usage_events also has the org_id denormalized and an index on (organization_id,
+ * created_at), so this scan is cheap.
  */
-async function isOrgOverDailyCeiling(organizationId: string, ceiling: number): Promise<boolean> {
+async function unitsUsedInLastDay(organizationId: string): Promise<number> {
 	const [row] = await db
-		.select({ value: sql<number>`COUNT(*)` })
+		.select({ value: sql<number>`COALESCE(SUM(${usageEvents.units}), 0)` })
 		.from(usageEvents)
 		.where(
 			and(eq(usageEvents.organizationId, organizationId), gt(usageEvents.createdAt, sql`now() - interval '24 hours'`)),
 		);
-	return Number(row?.value ?? 0) >= ceiling;
+	return Number(row?.value ?? 0);
 }
 
 /**
  * Billing-grade attribution: one row per provider call, success
  * or failure. Never fails the run — attribution must not break tracking.
+ *
+ * `usage` is what the provider reported it consumed. A grid scan bills one unit
+ * per point, so a flat `units: 1` would understate it by the grid size.
  */
 async function recordUsageEvent(input: {
 	organizationId: string;
@@ -158,9 +162,11 @@ async function recordUsageEvent(input: {
 	promptId: string;
 	eventType: "prompt_run" | "prompt_run_failed";
 	config: ModelConfig;
+	usage?: { units: number; gridSize?: number };
 }): Promise<void> {
 	try {
-		const cost = estimateRunCostUsd(input.config.provider, input.config.webSearch);
+		const units = Math.max(1, input.usage?.units ?? 1);
+		const cost = estimateRunTotalCostUsd(input.config.provider, input.config.webSearch, units);
 		await db.insert(usageEvents).values({
 			organizationId: input.organizationId,
 			brandId: input.brandId,
@@ -169,7 +175,8 @@ async function recordUsageEvent(input: {
 			provider: input.config.provider,
 			model: input.config.model,
 			webSearchEnabled: input.config.webSearch,
-			units: 1,
+			units,
+			gridSize: input.usage?.gridSize ?? null,
 			estimatedCostUsd: cost === null ? null : cost.toFixed(6),
 		});
 	} catch (error) {
@@ -198,6 +205,11 @@ async function runModelIteration({
 		const result = await providerImpl.run(config.model, promptValue, {
 			webSearch: config.webSearch,
 			version: config.version,
+			country: brand.country,
+			location: brand.location,
+			// A provider that scans a place rather than asking a question needs to find
+			// the business; the rest ignore this.
+			subject: { name: brand.name, aliases: brand.aliases },
 		});
 
 		// `webQueries` is stored exactly as the provider reported it — engines do
@@ -235,6 +247,7 @@ async function runModelIteration({
 			promptId,
 			eventType: "prompt_run",
 			config,
+			usage: result.usage,
 		});
 	} catch (error) {
 		// A single run's failure doesn't fail the job, so report it here to keep
@@ -376,7 +389,7 @@ async function processPrompt(
 
 	const state = await gatherCycleState(context, scrapeConfigs);
 	const action = await decidePromptCycle(state, new Date(), async (ceiling) => {
-		const over = await isOrgOverDailyCeiling(organizationId, ceiling);
+		const over = (await unitsUsedInLastDay(organizationId)) >= ceiling;
 		if (over) reportCeilingHit(organizationId, ceiling);
 		return over;
 	});

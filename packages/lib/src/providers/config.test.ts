@@ -3,6 +3,7 @@ import { reportedWebQueries, validateScrapeTargets } from "./config";
 import { brightdata } from "./registry/brightdata";
 import { cloro } from "./registry/cloro";
 import { dataforseo } from "./registry/dataforseo";
+import { localfalcon } from "./registry/localfalcon";
 import { olostep } from "./registry/olostep";
 import { oxylabs } from "./registry/oxylabs";
 import { searchapi } from "./registry/searchapi";
@@ -219,6 +220,30 @@ describe("provider validateTarget", () => {
 
 		it("rejects chatgpt/perplexity/gemini without :online", () => {
 			expect(dataforseo.validateTarget!(config("chatgpt", "dataforseo", false))).toMatch(/requires :online/);
+		});
+	});
+
+	describe("localfalcon", () => {
+		it("accepts the AI surfaces it can scan, online", () => {
+			for (const model of ["chatgpt", "gemini", "google-ai-mode", "google-ai-overview", "grok"]) {
+				expect(localfalcon.validateTarget!(config(model, "localfalcon", true))).toBeNull();
+			}
+		});
+
+		it("rejects a target without :online, because the scan is the search", () => {
+			expect(localfalcon.validateTarget!(config("chatgpt", "localfalcon", false))).toMatch(/requires :online/);
+		});
+
+		it("rejects a version slug, which would read as a model name", () => {
+			expect(localfalcon.validateTarget!(config("chatgpt", "localfalcon", true, "gpt-4.1"))).toMatch(
+				/does not accept a version slug/,
+			);
+		});
+
+		it("rejects surfaces it cannot reach", () => {
+			for (const model of ["claude", "kimi", "meta", "copilot"]) {
+				expect(localfalcon.validateTarget!(config(model, "localfalcon", true)), model).toMatch(/does not scan/);
+			}
 		});
 	});
 

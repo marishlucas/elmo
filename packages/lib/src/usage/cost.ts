@@ -1,6 +1,9 @@
 /**
- * Coarse per-run estimates for usage_events, to be checked against real invoices.
+ * Coarse per-unit estimates for usage_events, to be checked against real invoices.
  * They are public, so if they ever approach list prices, move them to config.
+ *
+ * A unit is one billed call for most providers. Providers that bill per location
+ * or per grid point set `ScrapeResult.usage.units` higher and are priced per unit.
  */
 
 const PROVIDER_COST_ESTIMATES_USD: Record<string, number> = {
@@ -11,6 +14,8 @@ const PROVIDER_COST_ESTIMATES_USD: Record<string, number> = {
 	oxylabs: 0.01,
 	cloro: 0.01,
 	dataforseo: 0.005,
+	// One credit is one grid point. A plan's credit price lands near $0.0016/credit; round up.
+	localfalcon: 0.002,
 	"openai-api": 0.01,
 	"anthropic-api": 0.01,
 	"mistral-api": 0.005,
@@ -24,6 +29,15 @@ const PROVIDER_COST_ESTIMATES_USD: Record<string, number> = {
 const ANTHROPIC_WEB_SEARCH_SURCHARGE_USD = 0.01;
 
 export function estimateRunCostUsd(provider: string | null, webSearchEnabled: boolean): number | null {
+	const unit = estimateUnitCostUsd(provider, webSearchEnabled);
+	return unit === null ? null : roundUsd(unit);
+}
+
+/**
+ * One billed unit before any multiplier. A run that consumes a grid of points pays
+ * per point, so cost is this times `units` — see `estimateRunTotalCostUsd`.
+ */
+export function estimateUnitCostUsd(provider: string | null, webSearchEnabled: boolean): number | null {
 	if (!provider) return null;
 	const base = PROVIDER_COST_ESTIMATES_USD[provider];
 	if (base === undefined) return null;
@@ -31,6 +45,22 @@ export function estimateRunCostUsd(provider: string | null, webSearchEnabled: bo
 		return base + ANTHROPIC_WEB_SEARCH_SURCHARGE_USD;
 	}
 	return base;
+}
+
+/** What one run actually cost: the unit price times the units the provider reported. */
+export function estimateRunTotalCostUsd(
+	provider: string | null,
+	webSearchEnabled: boolean,
+	units: number,
+): number | null {
+	const unit = estimateUnitCostUsd(provider, webSearchEnabled);
+	if (unit === null) return null;
+	return roundUsd(unit * Math.max(1, units));
+}
+
+/** Six decimals, because usage_events stores numeric(12,6) and a per-point price is small. */
+function roundUsd(value: number): number {
+	return Math.round(value * 1_000_000) / 1_000_000;
 }
 
 export const PROJECTION_DAYS_PER_MONTH = 30;

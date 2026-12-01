@@ -1,7 +1,7 @@
 ---
 title: Providers
 description: Choose how Elmo tracks each AI answer engine — scrapers, direct APIs, or both.
-updated: 2026-11-06
+updated: 2026-12-01
 ---
 
 Elmo tracks which AI answer engines mention your brand. Most AI search traffic comes from **ChatGPT** and **Google AI Mode**, and neither exposes a public API. You can approximate their responses by calling the underlying model APIs (OpenAI, Anthropic, Mistral, OpenRouter) with web search enabled, but that's not the real consumer UI — scraping the actual surface is usually closer to what your customers see.
@@ -212,6 +212,30 @@ All DataForSEO targets require `:online`.
 
 DataForSEO prompt text is limited to 500 characters. Country localization is intentionally not exposed in `SCRAPE_TARGETS` yet because support differs by DataForSEO surface and underlying model.
 
+## Local Falcon
+
+Local Falcon answers **one prompt from every point of a square grid** around a business, so it measures something no other provider here does: how the answer changes as a guest's location moves. It maps onto the AI surfaces Elmo tracks (`chatgpt`, `gemini`, `google-ai-mode`, `google-ai-overview`, `grok`) but each run is a map scan rather than a single question.
+
+```bash
+LOCAL_FALCON_API_KEY=...
+SCRAPE_TARGETS=chatgpt:localfalcon:online,google-ai-mode:localfalcon:online
+```
+
+How a run works: Elmo looks up the brand's business on Local Falcon (adding it to the account if it isn't there yet), submits a scan at that place's coordinates, then polls the report until every pin has rendered. The whole report is stored as the run's raw output — every pin's answer, ranking, competitor list and sources — and the answer text Elmo keeps for the rest of the app is the pin where the brand actually appeared, or the first answered pin if it appeared nowhere.
+
+Two things to know before switching a target over:
+
+- **It needs a real business to scan.** The brand is located by name, so use Local Falcon for businesses with a Google listing at the location you care about. A scan for a brand with no findable place fails rather than guessing coordinates.
+- **It costs per pin, not per run.** One scan bills `grid_size²` Local Falcon credits, and the report is one run as far as Elmo is concerned, so a 5×5 grid is 25× the credits of a single call. `usage_events` records both the units billed and the grid size, so the spend is auditable per prompt.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LOCAL_FALCON_GRID_SIZE` | `5` | Square grid width, odd, 3–21. Points billed = width². |
+| `LOCAL_FALCON_RADIUS_KM` | `1.6` | Distance from the business to the edge of the grid. |
+| `LOCAL_FALCON_URL` | `https://api.localfalcon.com` | API base URL, for a proxy or a staging endpoint. |
+
+Local Falcon targets always require `:online` — the scan is the answer, so there is no search toggle — and reject a version slug, because the grid is what varies between runs, not the model.
+
 ## Direct model APIs
 
 These hit the provider API directly — cheaper per token than scrapers, but they don't represent the actual ChatGPT / Google AI Mode experience. Use them alongside a scraper when you want extra Claude or OSS model coverage.
@@ -285,7 +309,7 @@ model:provider[:version][:online]
 ```
 
 - `model` — the AI surface being tracked (`chatgpt`, `claude`, `google-ai-mode`, `google-ai-overview`, `gemini`, `bing-ai-mode`, `perplexity`, `grok`, `kimi`, `meta`).
-- `provider` — how to reach it (`cloro`, `brightdata`, `oxylabs`, `searchapi`, `olostep`, `dataforseo`, `openai-api`, `anthropic-api`, `mistral-api`, `openrouter`).
+- `provider` — how to reach it (`cloro`, `brightdata`, `oxylabs`, `searchapi`, `olostep`, `dataforseo`, `localfalcon`, `openai-api`, `anthropic-api`, `mistral-api`, `openrouter`).
 - `version` — required for `openai-api`, `anthropic-api`, `mistral-api`, `openrouter`. Optional for scrapers (pass a BrightData dataset id here, or a DataForSEO `model_name` to switch that target to the LLM Responses API).
 - `:online` — append to enable web search. Required for most scraped models since the live UIs always search.
 
