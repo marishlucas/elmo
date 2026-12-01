@@ -5,6 +5,7 @@ import {
 	extractCitationsFromBrightdata,
 	extractCitationsFromDataforseoLlm,
 	extractCitationsFromGoogle,
+	extractCitationsFromLocalfalcon,
 	extractCitationsFromOpenAI,
 	extractCitationsFromOxylabs,
 	extractorFor,
@@ -335,6 +336,8 @@ describe("text-extraction", () => {
 			["oxylabs with no content", "oxylabs", {}],
 			["cloro", "cloro", {}],
 			["cloro with no answer", "cloro", null],
+			["localfalcon", "localfalcon", {}],
+			["localfalcon with no report", "localfalcon", null],
 			["an unknown provider", "unknown", {}],
 			["an unknown provider with no payload", "unknown", null],
 		];
@@ -771,6 +774,93 @@ describe("text-extraction", () => {
 
 		it("falls back to text for the chatbot tasks, which carry no markdown field", () => {
 			expect(extractTextContent({ text: "Chatbot answer." }, "cloro")).toBe("Chatbot answer.");
+		});
+	});
+
+	describe("localfalcon", () => {
+		const pins = [
+			{
+				lat: 1,
+				lng: 1,
+				found: false,
+				results: [{ rank: 1, place_id: "someone-else" }],
+				scrape: "Another restaurant wins this corner.",
+				sources: [{ link: "https://other.example.com/a", title: "Competitor review" }],
+			},
+			{
+				lat: 1,
+				lng: 2,
+				found: false,
+				results: [{ rank: 2, place_id: "casa-place" }],
+				scrape: "Casa Italia is a good choice for pinsa.",
+				sources: [{ link: "https://example.com/pinsa", title: "Best pinsa" }],
+			},
+		];
+
+		it("keeps the answer from the pin the business ranked in, not the first pin", () => {
+			const rawOutput = { place_id: "casa-place", data_points: pins };
+			expect(extractTextContent(rawOutput, "localfalcon")).toBe("Casa Italia is a good choice for pinsa.");
+		});
+
+		it("prefers the report's aggregate sources over one pin's", () => {
+			const rawOutput = {
+				place_id: "casa-place",
+				data_points: pins,
+				sources: [{ link: "https://aggregate.example.com/x", title: "Grid-wide source" }],
+			};
+			expect(extractCitationsFromLocalfalcon(rawOutput).map((c) => c.url)).toEqual(["https://aggregate.example.com/x"]);
+		});
+
+		it("falls back to the kept pin's own sources", () => {
+			const rawOutput = { place_id: "casa-place", data_points: pins };
+			expect(extractCitationsFromLocalfalcon(rawOutput).map((c) => c.domain)).toEqual(["example.com"]);
+		});
+
+		it("says how much of the grid the business held when no answer was scraped", () => {
+			const rawOutput = {
+				place_id: "casa-place",
+				data_points: [
+					{ results: [{ rank: 1, place_id: "casa-place" }] },
+					{ results: [{ rank: 1, place_id: "someone-else" }] },
+				],
+			};
+			expect(extractTextContent(rawOutput, "localfalcon")).toBe("Ranked in 1 of 2 grid points.");
+		});
+
+		it("counts a pin Local Falcon marked unfound when the place id is ranked there", () => {
+			const rawOutput = { place_id: "casa-place", data_points: pins };
+			const text = extractTextContent(rawOutput, "localfalcon");
+			expect(text).not.toContain("Another restaurant wins this corner.");
+		});
+
+		it("matches the AI-surface place id, which is not the one the scan was submitted with", () => {
+			// AI reports rank the business under `ai_place_id`; the scanned (Google) id never appears.
+			const rawOutput = {
+				place_id: "google-place",
+				ai_place_id: "ai-place",
+				data_points: [
+					{ results: [{ rank: 1, place_id: "someone-else" }], scrape: "Someone else wins here." },
+					{ results: [{ rank: 3, place_id: "ai-place" }], scrape: "We come third here." },
+				],
+			};
+			expect(extractTextContent(rawOutput, "localfalcon")).toBe("We come third here.");
+		});
+
+		it("matches the scanned location's name when no place id lines up", () => {
+			const rawOutput = {
+				place_id: "google-place",
+				location: { place_id: "google-place", name: "Casa Italia" },
+				data_points: [
+					{ results: [{ rank: 1, place_id: "x", name: "Trattoria Roma" }], scrape: "Trattoria Roma wins." },
+					{ results: [{ rank: 2, place_id: "y", name: "Casa Italia" }], scrape: "Casa Italia is second." },
+				],
+			};
+			expect(extractTextContent(rawOutput, "localfalcon")).toBe("Casa Italia is second.");
+		});
+
+		it("stays empty for a scan still running, so the run records nothing rather than a guess", () => {
+			const rawOutput = { place_id: "casa-place", data_points: [] };
+			expect(tryExtractTextContent(rawOutput, "localfalcon")).toBeNull();
 		});
 	});
 

@@ -3,6 +3,7 @@ import { anthropicApi } from "./registry/anthropic-api";
 import { brightdata } from "./registry/brightdata";
 import { cloro } from "./registry/cloro";
 import { dataforseo } from "./registry/dataforseo";
+import { localfalcon } from "./registry/localfalcon";
 import { mistralApi } from "./registry/mistral-api";
 import { olostep } from "./registry/olostep";
 import { openaiApi } from "./registry/openai-api";
@@ -20,6 +21,7 @@ export type {
 	ProviderAccess,
 	ProviderOptions,
 	ScrapeResult,
+	ScrapeUsage,
 	StructuredResearchOptions,
 	StructuredResearchResult,
 	TestResult,
@@ -35,6 +37,7 @@ const providerMap: Record<string, Provider> = {
 	"anthropic-api": anthropicApi,
 	"mistral-api": mistralApi,
 	dataforseo,
+	localfalcon,
 	openrouter,
 	stub,
 };

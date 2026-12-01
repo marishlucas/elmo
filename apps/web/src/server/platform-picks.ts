@@ -18,7 +18,7 @@ import {
 	selectTargetsForBrand,
 } from "@workspace/lib/providers";
 import { defaultPlatformPicks, resolveBrandPicks } from "@workspace/lib/run-policy";
-import { estimateRunCostUsd } from "@workspace/lib/usage";
+import { estimateRunTotalCostUsd } from "@workspace/lib/usage";
 import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -87,7 +87,12 @@ function toOption(config: ModelConfig, forOperator: boolean): PlatformOption {
 		...shared,
 		providerName: describeProvider(config.provider).name,
 		version: config.version,
-		costPerRunUsd: estimateRunCostUsd(config.provider, config.webSearch),
+		// One scan bills a whole grid, so the per-run figure uses the smallest grid a scan honours.
+		costPerRunUsd: estimateRunTotalCostUsd(
+			config.provider,
+			config.webSearch,
+			config.provider === "localfalcon" ? 9 : 1,
+		),
 	};
 }
 

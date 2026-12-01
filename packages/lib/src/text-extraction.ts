@@ -353,6 +353,7 @@ const EXTRACTION_FAILURE_SENTINELS: ReadonlySet<string> = new Set([
 	"No text content found in Cloro output.",
 	"No text content found in DataForSEO LLM output.",
 	"No text content found in DataForSEO Scraper output.",
+	"No text content found in Local Falcon output.",
 	"No text content found in Mistral output.",
 	"No text content found in Olostep output.",
 	"No text content found in OpenAI output.",
@@ -591,6 +592,72 @@ export function extractCitationsFromSearchapi(rawOutput: any): Citation[] {
 	});
 }
 
+/**
+ * A Local Falcon report is a grid: every pin holds the answer that engine gave at that
+ * coordinate, and `found`/`rank` say where the brand landed in that answer. Only the brand's
+ * own answers are worth storing as text, but they are one per pin, so we store the
+ * representative one and keep the whole grid in `raw_output` for the aggregate.
+ */
+function localfalconPoints(rawOutput: any): any[] {
+	return asArray(rawOutput?.data_points);
+}
+
+/**
+ * Local Falcon leaves `found` false on AI surfaces even when the business ranked, because
+ * it matches those answers by place id rather than by name. So a pin counts as a hit when the
+ * scanned business appears in its results — by either place id Local Falcon assigns it, or by
+ * the scanned location's own name — and `found` is the fallback.
+ */
+function isBrandPin(point: any, rawOutput: any): boolean {
+	const placeIds = [rawOutput?.place_id, rawOutput?.ai_place_id, rawOutput?.location?.place_id].filter(
+		(id: unknown): id is string => typeof id === "string" && id !== "",
+	);
+	const name = typeof rawOutput?.location?.name === "string" ? rawOutput.location.name.trim().toLowerCase() : "";
+
+	const ranked = asArray(point?.results).some((result: any) => {
+		if (placeIds.includes(String(result?.place_id ?? ""))) return true;
+		const resultName = typeof result?.name === "string" ? result.name.trim().toLowerCase() : "";
+		return name !== "" && resultName === name;
+	});
+	return ranked || point?.found === true;
+}
+
+/** Search results per pin list competitors; the brand's own pin is the only one we replay. */
+function localfalconAnswer(rawOutput: any): any | null {
+	const points = localfalconPoints(rawOutput);
+	const answered = points.filter((point: any) => textOrNull(point?.scrape));
+	if (!answered.length) return null;
+	// Prefer a pin where the brand actually appeared, so the stored answer is one a guest saw
+	// the brand in. Ties go to the earliest pin, so re-extracting the same report is stable.
+	return answered.find((point: any) => isBrandPin(point, rawOutput)) ?? answered[0];
+}
+
+export function extractTextFromLocalfalcon(rawOutput: any): string {
+	return firstText("No text content found in Local Falcon output.", [
+		() => textOrNull(localfalconAnswer(rawOutput)?.scrape),
+		// A scan that answered nowhere still says how much of the grid the brand held. Counting
+		// the pins ourselves keeps this honest: the report's own `found_in` ignores AI-surface
+		// pins, which is the same mismatch `isBrandPin` exists to correct.
+		() => {
+			const points = localfalconPoints(rawOutput);
+			const ranked = points.filter((point: any) => isBrandPin(point, rawOutput)).length;
+			return ranked ? `Ranked in ${ranked} of ${points.length} grid points.` : null;
+		},
+	]);
+}
+
+export function extractCitationsFromLocalfalcon(rawOutput: any): Citation[] {
+	return collectCitations((add) => {
+		// Aggregate storage puts the union of every pin's sources on the report; per-pin storage
+		// leaves them on the pin, which is why we fall back to the answer we kept.
+		const reportSources = pluck([rawOutput], "sources");
+		const sources = reportSources.length ? reportSources : pluck([localfalconAnswer(rawOutput)], "sources");
+		for (const item of sources) {
+			add(sourceUrl(item, "link", "url"), item?.title);
+		}
+	});
+}
+
 export function extractCitations(rawOutput: any, providerOrEngine: string): Citation[] {
 	return extractor(providerOrEngine)?.citations(rawOutput) ?? [];
 }
@@ -633,6 +700,7 @@ const EXTRACTORS: Record<string, Extractor> = {
 	brightdata: { text: extractTextFromBrightdata, citations: extractCitationsFromBrightdata },
 	oxylabs: { text: extractTextFromOxylabs, citations: extractCitationsFromOxylabs },
 	cloro: { text: extractTextFromCloro, citations: extractCitationsFromCloro },
+	localfalcon: { text: extractTextFromLocalfalcon, citations: extractCitationsFromLocalfalcon },
 };
 
 /**

@@ -52,6 +52,10 @@ declare global {
 			readonly OXYLABS_USERNAME?: string;
 			readonly OXYLABS_PASSWORD?: string;
 			readonly CLORO_API_KEY?: string;
+			readonly LOCAL_FALCON_API_KEY?: string;
+			readonly LOCAL_FALCON_URL?: string;
+			readonly LOCAL_FALCON_GRID_SIZE?: string;
+			readonly LOCAL_FALCON_RADIUS_KM?: string;
 			readonly TYPESAFE_API_KEY?: string;
 			readonly REPROCESS_DAYS?: string;
 			readonly JINA_API_KEY?: string;

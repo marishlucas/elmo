@@ -192,6 +192,34 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
 		description: "Cloro API key.",
 	},
 	{
+		name: "LOCAL_FALCON_API_KEY",
+		scope: "server",
+		requiredBy: "dynamic-scrape-targets",
+		provider: "localfalcon",
+		description:
+			"Local Falcon API key, used to scan a coordinate grid around the brand's location instead of asking a question with the town in it.",
+	},
+	{
+		name: "LOCAL_FALCON_URL",
+		scope: "server",
+		requiredBy: "optional",
+		description: "Local Falcon API base URL. Defaults to https://api.localfalcon.com.",
+	},
+	{
+		name: "LOCAL_FALCON_GRID_SIZE",
+		scope: "server",
+		requiredBy: "optional",
+		description:
+			"Square grid width for Local Falcon scans (3 to 21, odd). Defaults to 5, so one scan bills 25 credits.",
+	},
+	{
+		name: "LOCAL_FALCON_RADIUS_KM",
+		scope: "server",
+		requiredBy: "optional",
+		description:
+			"Radius in kilometres from the brand's location to the edge of the Local Falcon grid. Defaults to 1.6.",
+	},
+	{
 		name: "OPENROUTER_API_KEY",
 		scope: "server",
 		requiredBy: "dynamic-scrape-targets",

@@ -314,6 +314,11 @@ export const usageEvents = pgTable(
 		model: text("model"),
 		webSearchEnabled: boolean("web_search_enabled").notNull().default(false),
 		units: integer("units").notNull().default(1),
+		/**
+		 * Grid points one scan covered, for providers that answer from a coordinate grid
+		 * rather than once. Null everywhere else, so it stays honest that we don't know.
+		 */
+		gridSize: integer("grid_size"),
 		estimatedCostUsd: numeric("estimated_cost_usd", { precision: 12, scale: 6 }),
 		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 	},

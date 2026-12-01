@@ -203,6 +203,9 @@ async function runPrompt(
 		const result = await getProvider(config.provider).run(config.model, promptValue, {
 			webSearch: config.webSearch,
 			version: config.version,
+			// A provider that scans a business rather than a question needs the business named;
+			// the report's brand is the only subject a report has.
+			subject: { name: brandName, aliases: brandAliases },
 		});
 		return { config, result, textContent: extractRun(result.rawOutput, config.provider).textContent ?? "" };
 	};
@@ -230,6 +233,16 @@ async function runPrompt(
 	);
 
 	job.log(`Completed ${runResults.length} runs for prompt: "${promptValue}"`);
+
+	// A report belongs to no organization, so its spend cannot be written to usage_events. A
+	// provider that bills several units per run would otherwise look free here, so say so.
+	const observedUnits = answers.reduce((total, { result }) => total + (result.usage?.units ?? 0), 0);
+	if (observedUnits > 0) {
+		job.log(
+			`Note: this prompt billed ${observedUnits} provider units, which report jobs do not record as usage events ` +
+				"because a report has no organization.",
+		);
+	}
 
 	return {
 		promptValue,

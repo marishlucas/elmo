@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateRunCostUsd, projectMonthlyTargetCostUsd } from "./cost";
+import { estimateRunCostUsd, estimateRunTotalCostUsd, estimateUnitCostUsd, projectMonthlyTargetCostUsd } from "./cost";
 
 describe("estimateRunCostUsd", () => {
 	it("prices a run by provider", () => {
@@ -17,6 +17,33 @@ describe("estimateRunCostUsd", () => {
 	it("reports nothing for an unpriced or missing provider", () => {
 		expect(estimateRunCostUsd("some-new-provider", false)).toBeNull();
 		expect(estimateRunCostUsd(null, false)).toBeNull();
+	});
+});
+
+describe("estimateRunTotalCostUsd", () => {
+	it("multiplies the unit price by the units a provider reported", () => {
+		// Local Falcon bills one credit per grid point: 25 points on a 5x5 grid.
+		expect(estimateRunTotalCostUsd("localfalcon", true, 25)).toBeCloseTo(0.05, 6);
+		expect(estimateRunTotalCostUsd("localfalcon", true, 9)).toBeCloseTo(0.018, 6);
+	});
+
+	it("charges a single-call provider at its unit price", () => {
+		expect(estimateRunTotalCostUsd("brightdata", true, 1)).toBe(0.01);
+	});
+
+	it("keeps Anthropic's search surcharge inside the multiplied unit", () => {
+		const unit = estimateUnitCostUsd("anthropic-api", true) as number;
+		expect(estimateRunTotalCostUsd("anthropic-api", true, 3)).toBeCloseTo(unit * 3, 6);
+	});
+
+	it("never bills zero units, even when a provider reports a nonsense count", () => {
+		expect(estimateRunTotalCostUsd("brightdata", true, 0)).toBe(0.01);
+		expect(estimateRunTotalCostUsd("brightdata", true, -4)).toBe(0.01);
+	});
+
+	it("stays unknown rather than free for an unpriced provider", () => {
+		expect(estimateRunTotalCostUsd("some-new-provider", false, 25)).toBeNull();
+		expect(estimateRunTotalCostUsd(null, false, 25)).toBeNull();
 	});
 });
 
